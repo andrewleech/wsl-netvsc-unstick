@@ -48,6 +48,9 @@ class Kernel:
     def __init__(self):
         self.syms = []
         self.rtnl = None
+        # Text range from kallsyms, not a hard-coded window: with KASLR the
+        # kernel text is not at 0xffffffff81000000.
+        self.text_lo, self.text_hi = 0xFFFFFFFF81000000, 0xFFFFFFFF84000000
         for line in open("/proc/kallsyms"):
             p = line.split()
             a = int(p[0], 16)
@@ -55,6 +58,10 @@ class Kernel:
                 raise RuntimeError("kallsyms addresses are zero (not root, or kptr_restrict=2)")
             if p[2] == "rtnl_mutex":
                 self.rtnl = a
+            if p[2] == "_stext":
+                self.text_lo = a
+            if p[2] == "_etext":
+                self.text_hi = a
             if p[1] in "tTwW":
                 self.syms.append((a, p[2]))
         if self.rtnl is None:
@@ -127,7 +134,7 @@ class Kernel:
         sp = self.u64(task + self.sp_off)
         for i in range(0, 600):
             w = self.u64(sp + i * 8)
-            if 0xFFFFFFFF81000000 <= w < 0xFFFFFFFF84000000:
+            if self.text_lo <= w < self.text_hi:
                 s = self.sym(w)
                 if s and s != "srso_return_thunk":
                     h["frames"].append(s)
